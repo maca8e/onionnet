@@ -193,8 +193,8 @@ def test_view_node_properties_returns_expected(access_core_pm):
     assert props["p"] == 1
     assert props["decoded_layer"] == "L1"
     assert props["decoded_node_id"] == "A"
-    # internal hashes should also be present as keys
-    assert "layer_hash" in props and "node_id_hash" in props
+    # internal encoded identifiers should also be present as keys
+    assert "layer" in props and "node_id" in props
 
 def test_view_node_properties_unknown_vertex_returns_empty(capsys):
     # Asking to view a non-existent vertex should return empty dict and print an error.
@@ -318,7 +318,7 @@ def test_decode_property_labels_bulk(pm_and_graph_simple, capsys):
 def test_decode_missing_codes_default_label(pm_and_graph_mixed):
     core, pm = pm_and_graph_mixed
     # override the mapping so that only code 0→"x" is known
-    core.vertex_categorical_mappings["grp"]["int_to_str"] = {0: "x"}
+    core.categorical_mappings['vertex']["grp"]["int_to_str"] = {0: "x"}
     # everything else should map to "??"
     pm.decode_property_labels('v', 'grp', new_prop_name="grp2", default_label="??")
     decoded = [core.graph.vp["grp2"][v] for v in core.graph.vertices()]
@@ -358,7 +358,7 @@ def test_bulk_column_name_cleaning(pm_and_graph_simple):
         "My Col(1)/Test-Name": ["x", "y", "x"]
     })
     # first ensure we have a matching encoded prop
-    core.vertex_categorical_mappings["My Col(1)/Test-Name"] = {
+    core.categorical_mappings['vertex']["My Col(1)/Test-Name"] = {
         "str_to_int": {"x": 0, "y": 1}, "int_to_str": {0: "x", 1: "y"}
     }
     # also create a dummy vp of int codes
@@ -379,7 +379,7 @@ def test_roundtrip_decode_vertex_consistency(pm_and_graph_simple):
     core, pm = pm_and_graph_simple
     pm.decode_property_labels('v', 'grp', new_prop_name='grp_decoded')
     decoded_vals = [core.graph.vp['grp_decoded'][v] for v in core.graph.vertices()]
-    inv_map = {v: k for k, v in core.vertex_categorical_mappings['grp']['int_to_str'].items()}
+    inv_map = {v: k for k, v in core.categorical_mappings['vertex']['grp']['int_to_str'].items()}
     reencoded = [inv_map.get(val) for val in decoded_vals]
     original_codes = [core.graph.vp['grp'][v] for v in core.graph.vertices()]
     assert reencoded == original_codes
@@ -417,7 +417,7 @@ def test_bulk_decode_cleaned_name_collision(pm_and_graph_simple):
     # Two original column names collapse to the same cleaned decoded name; ensure at least one decoded prop appears.
     core, pm = pm_and_graph_simple
     # Prepare conflicting encoded props: "A B" and "a_b"
-    core.vertex_categorical_mappings["A B"] = {
+    core.categorical_mappings['vertex']["A B"] = {
         "str_to_int": {"x": 0}, "int_to_str": {0: "x"}
     }
     vp1 = core.graph.new_vertex_property("int")
@@ -425,7 +425,7 @@ def test_bulk_decode_cleaned_name_collision(pm_and_graph_simple):
         vp1[v] = 0
     core.graph.vp["A B"] = vp1
 
-    core.vertex_categorical_mappings["a_b"] = {
+    core.categorical_mappings['vertex']["a_b"] = {
         "str_to_int": {"y": 0}, "int_to_str": {0: "y"}
     }
     vp2 = core.graph.new_vertex_property("int")
@@ -458,7 +458,7 @@ def test_decode_idempotent(pm_and_graph_simple):
 def test_partial_custom_mapping_with_default(pm_and_graph_simple):
     # Provide mapping that covers only some codes; unmatched codes use default_label.
     core, pm = pm_and_graph_simple
-    grp_map = core.vertex_categorical_mappings['grp']['str_to_int']
+    grp_map = core.categorical_mappings['vertex']['grp']['str_to_int']
     x_code = grp_map['x']
     custom_map = {x_code: "EX"}  # no mapping for 'y'
     pm.decode_property_labels('v', 'grp', mapping_dict=custom_map, default_label='MISSING', new_prop_name='grp_partial')
@@ -470,10 +470,10 @@ def test_partial_custom_mapping_with_default(pm_and_graph_simple):
 def test_default_label_non_string(pm_and_graph_simple):
     core, pm = pm_and_graph_simple
     # Remove 'y' from the mapping so its code falls back to default_label
-    orig_int_to_str = core.vertex_categorical_mappings["grp"]["int_to_str"]
+    orig_int_to_str = core.categorical_mappings['vertex']["grp"]["int_to_str"]
     # Suppose 'y' has some code; drop it so we have a missing code
-    y_code = core.vertex_categorical_mappings["grp"]["str_to_int"]["y"]
-    core.vertex_categorical_mappings["grp"]["int_to_str"] = {k: v for k, v in orig_int_to_str.items() if k != y_code}
+    y_code = core.categorical_mappings['vertex']["grp"]["str_to_int"]["y"]
+    core.categorical_mappings['vertex']["grp"]["int_to_str"] = {k: v for k, v in orig_int_to_str.items() if k != y_code}
 
     pm.decode_property_labels('v', 'grp', default_label=123, new_prop_name='grp_default_int')
     decoded = [core.graph.vp['grp_default_int'][v] for v in core.graph.vertices()]
@@ -495,8 +495,8 @@ def test_decode_after_mapping_mutation(pm_and_graph_simple):
     core, pm = pm_and_graph_simple
     pm.decode_property_labels('v', 'grp', new_prop_name='grp_decoded')
     # change mapping for 'x' to something else
-    x_code = core.vertex_categorical_mappings['grp']['str_to_int']['x']
-    core.vertex_categorical_mappings['grp']['int_to_str'][x_code] = "Z"
+    x_code = core.categorical_mappings['vertex']['grp']['str_to_int']['x']
+    core.categorical_mappings['vertex']['grp']['int_to_str'][x_code] = "Z"
     pm.decode_property_labels('v', 'grp', new_prop_name='grp_decoded2')
     decoded1 = [core.graph.vp['grp_decoded'][v] for v in core.graph.vertices()]
     decoded2 = [core.graph.vp['grp_decoded2'][v] for v in core.graph.vertices()]
@@ -616,11 +616,11 @@ def test_decode_edge_missing_codes_default_label(pm_and_graph_simple):
     # If the mapping lacks some codes, they should fall back to default_label
     core, pm = pm_and_graph_simple
     # remove 'bar' from mapping so its code maps to default
-    int_to_str = core.edge_categorical_mappings["lbl"]["int_to_str"]
+    int_to_str = core.categorical_mappings['edge']["lbl"]["int_to_str"]
     # find code for 'bar' via reverse lookup
-    str_to_int = core.edge_categorical_mappings["lbl"]["str_to_int"]
+    str_to_int = core.categorical_mappings['edge']["lbl"]["str_to_int"]
     bar_code = str_to_int["bar"]
-    core.edge_categorical_mappings["lbl"]["int_to_str"] = {k: v for k, v in int_to_str.items() if k != bar_code}
+    core.categorical_mappings['edge']["lbl"]["int_to_str"] = {k: v for k, v in int_to_str.items() if k != bar_code}
     pm.decode_property_labels('e', 'lbl', new_prop_name="lbl2", default_label="UNKNOWN")
     decoded = [core.graph.ep["lbl2"][e] for e in core.graph.edges()]
     # Expect at least one "UNKNOWN" because 'bar' was dropped
@@ -665,7 +665,7 @@ def test_decode_edge_override_mapping_and_defaults(pm_and_graph_simple):
     # Provide a custom mapping that only maps one code; others should use default
     core, pm = pm_and_graph_simple
     # Determine original codes
-    str_to_int = core.edge_categorical_mappings["lbl"]["str_to_int"]
+    str_to_int = core.categorical_mappings['edge']["lbl"]["str_to_int"]
     foo_code = str_to_int["foo"]
     custom_map = {foo_code: "F"}  # only 'foo' mapped
     pm.decode_property_labels(
@@ -880,11 +880,11 @@ def test_cross_layer_inconsistency_detection(builder_and_core):
                                   property_cols=None, drop_na=False)
     # Should have 0 edges because A@1 doesn't exist
     assert core.graph.num_edges() == 0
-    # Also sanity check stored layer_hash matches original
+    # Also sanity check stored layer matches original
     for v in core.graph.vertices():
-        layer_code = core.graph.vp["layer_hash"][v]
+        layer_code = core.graph.vp["layer"][v]
         # decode back to name and ensure it's consistent
-        name = core.layer_code_to_name.get(layer_code)
+        name = core.categorical_mappings['vertex']['layer']['int_to_str'].get(layer_code)
         assert name in {"0","1"}
 
 
@@ -990,7 +990,7 @@ def test_edge_roundtrip_categorical_mapping(pm_and_graph_simple):
     pm.decode_property_labels('e', 'lbl', new_prop_name='lbl_decoded')
     decoded_vals = [core.graph.ep['lbl_decoded'][e] for e in core.graph.edges()]
     # build reverse map (string -> code) from original str_to_int
-    str_to_int = core.edge_categorical_mappings['lbl']['str_to_int']
+    str_to_int = core.categorical_mappings['edge']['lbl']['str_to_int']
     reencoded = [str_to_int[val] for val in decoded_vals]
     original_codes = [core.graph.ep['lbl'][e] for e in core.graph.edges()]
     assert reencoded == original_codes
@@ -1144,8 +1144,8 @@ def test_edge_decode_mapping_mutation(pm_and_graph_simple):
     core, pm = pm_and_graph_simple
     pm.decode_property_labels('e', 'lbl', new_prop_name='lbl_decoded')
     # change mapping for 'foo'
-    foo_code = core.edge_categorical_mappings['lbl']['str_to_int']['foo']
-    core.edge_categorical_mappings['lbl']['int_to_str'][foo_code] = "Z"
+    foo_code = core.categorical_mappings['edge']['lbl']['str_to_int']['foo']
+    core.categorical_mappings['edge']['lbl']['int_to_str'][foo_code] = "Z"
     pm.decode_property_labels('e', 'lbl', new_prop_name='lbl_decoded2')
     first = [core.graph.ep['lbl_decoded'][e] for e in core.graph.edges()]
     second = [core.graph.ep['lbl_decoded2'][e] for e in core.graph.edges()]
@@ -1177,9 +1177,9 @@ def test_default_label_none_fallback(pm_and_graph_simple):
     # Use default_label=None and ensure it becomes a stringified "None" in decoded output.
     core, pm = pm_and_graph_simple
     # remove "y" from mapping to force default usage
-    y_code = core.vertex_categorical_mappings["grp"]["str_to_int"]["y"]
-    int_to_str = core.vertex_categorical_mappings["grp"]["int_to_str"]
-    core.vertex_categorical_mappings["grp"]["int_to_str"] = {k: v for k, v in int_to_str.items() if k != y_code}
+    y_code = core.categorical_mappings['vertex']["grp"]["str_to_int"]["y"]
+    int_to_str = core.categorical_mappings['vertex']["grp"]["int_to_str"]
+    core.categorical_mappings['vertex']["grp"]["int_to_str"] = {k: v for k, v in int_to_str.items() if k != y_code}
     pm.decode_property_labels('v', 'grp', default_label=None, new_prop_name='grp_default_none')
     decoded = [core.graph.vp['grp_default_none'][v] for v in core.graph.vertices()]
     # Expect at least one "None" string because of vectorize otypes=str
@@ -1190,7 +1190,7 @@ def test_decode_with_extra_keys_in_mapping(pm_and_graph_simple):
     # Provide a mapping dict with unused (extra) keys; decoding should succeed and ignore extras.
     core, pm = pm_and_graph_simple
     # create custom map with extra dummy code
-    base_map = core.vertex_categorical_mappings["grp"]["str_to_int"]
+    base_map = core.categorical_mappings['vertex']["grp"]["str_to_int"]
     inverse = {v: k for k, v in base_map.items()}
     # add extraneous code 999 mapping to "dummy"
     custom_map = {**inverse, 999: "dummy"}

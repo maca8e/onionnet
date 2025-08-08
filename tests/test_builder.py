@@ -76,9 +76,9 @@ def test_add_vertices_with_props(builder, core, toy_nodes):
     builder.add_vertices_from_dataframe(toy_nodes, "node_id","layer",
                                         property_cols=["weight","group"], drop_na=False)
     assert np.allclose(core.graph.vp["weight"].a, toy_nodes["weight"].values)
-    assert "group" in core.vertex_categorical_mappings
+    assert "group" in core.categorical_mappings['vertex']
     for val in core.graph.vp["group"].a:
-        assert val in core.vertex_categorical_mappings["group"]["int_to_str"]
+        assert val in core.categorical_mappings['vertex']["group"]["int_to_str"]
 
 # 6) Duplicate nodes removed via grow_onion(drop_duplicates=True)
 def test_duplicate_nodes_via_grow(builder_and_core, toy_nodes, toy_edges):
@@ -194,7 +194,7 @@ def test_string_override_forces_categorical(builder_and_core, toy_nodes):
     builder.add_vertices_from_dataframe(toy_nodes, "node_id","layer",
                                         property_cols=["weight"], drop_na=False,
                                         string_override=True)
-    assert "weight" in core.vertex_categorical_mappings
+    assert "weight" in core.categorical_mappings['vertex']
     vt = core.graph.vp["weight"].value_type()
     assert vt.startswith("int")
 
@@ -218,7 +218,7 @@ def test_custom_property_types_override(builder_and_core, toy_nodes, toy_edges):
         property_cols=["strength"], drop_na=False,
         property_types={"strength":"str"}
     )
-    assert "strength" in core.edge_categorical_mappings
+    assert "strength" in core.categorical_mappings['edge']
 
 # 17) nonexistent prop column raises ValueError
 def test_nonexistent_prop_column_raises(builder_and_core, toy_nodes):
@@ -451,7 +451,7 @@ def test_vertex_props_with_nans(builder_and_core):
     assert np.isnan(arr1[1])
     # categorical None got its own code
     codes = core.graph.vp["p2"].a
-    mapping = core.vertex_categorical_mappings["p2"]["int_to_str"]
+    mapping = core.categorical_mappings['vertex']["p2"]["int_to_str"]
     assert mapping[codes[1]] is None
     # original non-null map correctly
     assert mapping[codes[0]] == "x"
@@ -487,7 +487,7 @@ def test_categorical_mapping_extends_not_restarts(builder_and_core):
     bldr.add_vertices_from_dataframe(df1, "node_id","layer",
                                      property_cols=["cat"], drop_na=False)
     # remember original mapping
-    orig = dict(core.vertex_categorical_mappings["cat"]["str_to_int"])
+    orig = dict(core.categorical_mappings['vertex']["cat"]["str_to_int"])
 
     # now add a new vertex with a new category "z"
     df2 = pd.DataFrame({
@@ -495,7 +495,7 @@ def test_categorical_mapping_extends_not_restarts(builder_and_core):
     })
     bldr.add_vertices_from_dataframe(df2, "node_id","layer",
                                      property_cols=["cat"], drop_na=False)
-    newmap = core.vertex_categorical_mappings["cat"]["str_to_int"]
+    newmap = core.categorical_mappings['vertex']["cat"]["str_to_int"]
     # existing x,y codes unchanged
     assert newmap["x"] == orig["x"]
     assert newmap["y"] == orig["y"]
@@ -505,12 +505,12 @@ def test_categorical_mapping_extends_not_restarts(builder_and_core):
 # 23) Vertex Property-name collision with internal vp keys should raise
 def test_property_name_collision_with_internal(builder_and_core, toy_nodes):
     bldr, core = builder_and_core
-    # 'layer_hash' is used internally
+    # 'layer' is used internally
     df = toy_nodes.copy()
-    df["layer_hash"] = [0,1,2]
+    df["layer"] = [0,1,2]
     with pytest.raises(ValueError):
         bldr.add_vertices_from_dataframe(df, "node_id","layer",
-                                         property_cols=["layer_hash"],
+                                         property_cols=["layer"],
                                          drop_na=False)
 
 # 23) Edge Property-name collision with internal ep keys should raise
@@ -554,7 +554,7 @@ def test_edge_categorical_mapping_extends_not_restarts(builder_and_core, toy_nod
         target_id_col="target_id", target_layer_col="target_layer",
         property_cols=["cat"], drop_na=False
     )
-    orig = dict(core.edge_categorical_mappings["cat"]["str_to_int"])
+    orig = dict(core.categorical_mappings['edge']["cat"]["str_to_int"])
 
     # 2) now add one more edge with a new category "z"
     df2 = pd.DataFrame({
@@ -569,7 +569,7 @@ def test_edge_categorical_mapping_extends_not_restarts(builder_and_core, toy_nod
         target_id_col="target_id", target_layer_col="target_layer",
         property_cols=["cat"], drop_na=False
     )
-    newmap = core.edge_categorical_mappings["cat"]["str_to_int"]
+    newmap = core.categorical_mappings['edge']["cat"]["str_to_int"]
 
     # existing codes must be unchanged...
     assert newmap["x"] == orig["x"]
@@ -619,7 +619,7 @@ def test_edge_string_override_forces_categorical(builder_and_core, toy_nodes, to
         property_cols=["strength"], drop_na=False,
         string_override=True
     )
-    assert "strength" in core.edge_categorical_mappings
+    assert "strength" in core.categorical_mappings['edge']
     assert core.graph.ep["strength"].value_type().startswith("int")
 
 # Testing edges where only one endpoint layer is new or missing, drop_na=False but invalid endpoints get filtered out
@@ -658,7 +658,7 @@ def test_huge_categorical_cardinality(builder_and_core, toy_nodes):
                                   property_cols=["cat"], drop_na=False, 
                                   drop_duplicates=False)
     # confirm we got N distinct codes
-    assert len(core.edge_categorical_mappings["cat"]["str_to_int"]) == N
+    assert len(core.categorical_mappings['edge']["cat"]["str_to_int"]) == N
 
 # Re-running the entire grow_onion on the same data with drop_duplicates=False should append vertices/edges but not corrupt existing mappings or reorder IDs.
 # TODO: double check intended consequences of this
@@ -700,7 +700,7 @@ def test_edge_property_alignment_after_filtering(builder_and_core):
     assert len(core.graph.ep["cat"].a) == 1
     # and the single cat‐code maps back to "x"
     code = core.graph.ep["cat"].a[0]
-    assert core.edge_categorical_mappings["cat"]["int_to_str"][code] == "x"
+    assert core.categorical_mappings['edge']["cat"]["int_to_str"][code] == "x"
 
 def test_two_builders_same_core():
     core = OnionNetGraph()

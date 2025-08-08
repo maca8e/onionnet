@@ -291,15 +291,16 @@ class OnionNetSearcher:
         """
         if isinstance(layer_names, str):
             layer_names = [layer_names]
-        missing = [ln for ln in layer_names if ln not in self.core.layer_name_to_code]
+        layer_map = self.core.categorical_mappings['vertex'].get('layer', {}).get('str_to_int', {})
+        missing = [ln for ln in layer_names if ln not in layer_map]
         if missing:
             raise ValueError(f"Layer(s) {missing} do not exist.")
-        codes = {self.core.layer_name_to_code[ln] for ln in layer_names}
+        codes = {layer_map[ln] for ln in layer_names}
 
         # Create a Boolean vertex property filter based on the specified layer codes.
         vfilt = self.core.graph.new_vertex_property('bool')
         for v in self.core.graph.vertices():
-            vfilt[v] = self.core.graph.vp['layer_hash'][v] in codes
+            vfilt[v] = self.core.graph.vp['layer'][v] in codes
 
         if return_filter:
             return vfilt
@@ -499,7 +500,7 @@ class OnionNetSearcher:
 
         This method selects edges whose source vertex's layer matches `source_label`
         and whose target vertex's layer matches `target_label`, according to the
-        integer layer codes stored in the graph's 'layer_hash' vertex property.
+        integer layer codes stored in the graph's ``layer`` vertex property.
         You can choose one of three modes:
 
         - forward: keep edges where source→target
@@ -513,10 +514,12 @@ class OnionNetSearcher:
         ----------
         source_label : str
             Human-readable name of the layer for edge sources. Must exist in
-            self.core.layer_name_to_code, or a KeyError is raised.
+            ``self.core.categorical_mappings['vertex']['layer']['str_to_int']``,
+            or a ``KeyError`` is raised.
         target_label : str
             Human-readable name of the layer for edge targets. Must exist in
-            self.core.layer_name_to_code, or a KeyError is raised.
+            ``self.core.categorical_mappings['vertex']['layer']['str_to_int']``,
+            or a ``KeyError`` is raised.
         mode : {'forward','reverse','both'}, optional
             Which direction(s) to keep:
             - 'forward': source→target only (default)
@@ -538,13 +541,14 @@ class OnionNetSearcher:
         """
         g = self.core.graph
 
+        layer_map = self.core.categorical_mappings['vertex']['layer']['str_to_int']
         try:
-            src_code = self.core.layer_name_to_code[source_label]
-            tgt_code = self.core.layer_name_to_code[target_label]
+            src_code = layer_map[source_label]
+            tgt_code = layer_map[target_label]
         except KeyError as e:
             raise KeyError(f"Unknown layer name: {e.args[0]}")
 
-        lh = g.vp['layer_hash']
+        lh = g.vp['layer']
 
         if mode == "forward":
             pred = lambda e: (
@@ -583,22 +587,25 @@ class OnionNetSearcher:
         This picks up any edges connecting layer1 to layer2 (or vice versa)
         and returns a view containing exactly those edges and their incident vertices.
 
-        If prop_name == 'layer_decoded' and that property does not exist,
-        it will be built on the fly by decoding the mandatory 'layer_hash'
-        via self.core.layer_code_to_name.
+        If ``prop_name`` is ``'layer_decoded'`` and that property does not
+        exist, it will be built on the fly by decoding the mandatory ``layer``
+        vertex property using the core's categorical layer mapping.
 
         Parameters
         ----------
         layer1 : str
             Human-readable name of the first layer; must exist in
-            self.core.layer_name_to_code, else KeyError.
+            ``self.core.categorical_mappings['vertex']['layer']['str_to_int']``,
+            else ``KeyError``.
         layer2 : str
             Human-readable name of the second layer; must exist in
-            self.core.layer_name_to_code, else KeyError.
+            ``self.core.categorical_mappings['vertex']['layer']['str_to_int']``,
+            else ``KeyError``.
         prop_name : str, optional
-            Name of a vertex-property (string) that decodes layer_hash to names.
-            If 'layer_decoded' and not already present, it's generated on the fly.
-            Any other missing prop_name will cause KeyError.
+            Name of a vertex-property (string) that decodes the encoded layer
+            integers to names. If ``'layer_decoded'`` and not already present,
+            it's generated on the fly. Any other missing ``prop_name`` will
+            cause ``KeyError``.
 
         Returns
         -------
@@ -618,10 +625,11 @@ class OnionNetSearcher:
         if prop_name not in g.vp:
             if prop_name == "layer_decoded":
                 vp = g.new_vertex_property("string")
-                lh_map = g.vp['layer_hash']
+                lh_map = g.vp['layer']
+                rev = self.core.categorical_mappings['vertex']['layer']['int_to_str']
                 for v in g.vertices():
                     code = int(lh_map[v])
-                    vp[v] = self.core.layer_code_to_name.get(code, f"Unknown({code})")
+                    vp[v] = rev.get(code, f"Unknown({code})")
                 g.vp[prop_name] = vp
             else:
                 raise KeyError(f"Vertex property '{prop_name}' does not exist.")

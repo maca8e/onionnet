@@ -50,8 +50,10 @@ class OnionNetPropertyManager:
         Raises:
             KeyError: If the layer or node ID is not found in the graph's mappings.
         """
-        layer_code = self.core.layer_name_to_code.get(layer_name)
-        node_id_int = self.core.node_id_str_to_int.get(node_id_str)
+        layer_map = self.core.categorical_mappings['vertex'].get('layer', {}).get('str_to_int', {})
+        node_map = self.core.categorical_mappings['vertex'].get('node_id', {}).get('str_to_int', {})
+        layer_code = layer_map.get(layer_name)
+        node_id_int = node_map.get(node_id_str)
         if layer_code is None or node_id_int is None:
             raise KeyError("Layer or node ID not found.")
         return self.get_vertex_by_encoding_tuple(layer_code, node_id_int)
@@ -122,12 +124,15 @@ class OnionNetPropertyManager:
         props = {}
         for p in self.core.graph.vp.keys():
             val = self.core.graph.vp[p][v]
-            if p in self.core.vertex_categorical_mappings:
-                mapping = self.core.vertex_categorical_mappings[p]['int_to_str']
+            vmap = self.core.categorical_mappings['vertex']
+            if p in vmap:
+                mapping = vmap[p]['int_to_str']
                 val = mapping.get(val, f"Unknown ({val})")
             props[p] = val
-        props['decoded_layer'] = self.core.layer_code_to_name.get(layer_code, f"Unknown ({layer_code})")
-        props['decoded_node_id'] = self.core.node_id_int_to_str.get(node_id_int, f"Unknown ({node_id_int})")
+        layer_rev = self.core.categorical_mappings['vertex'].get('layer', {}).get('int_to_str', {})
+        node_rev = self.core.categorical_mappings['vertex'].get('node_id', {}).get('int_to_str', {})
+        props['decoded_layer'] = layer_rev.get(layer_code, f"Unknown ({layer_code})")
+        props['decoded_node_id'] = node_rev.get(node_id_int, f"Unknown ({node_id_int})")
         return props
 
     def view_node_properties_by_names(self, layer_name: str, node_id_str: str, verbose: bool = False) -> Dict[str, Any]:
@@ -146,8 +151,9 @@ class OnionNetPropertyManager:
             If verbose is True, prints the properties to the console.
         """
         v = self.get_vertex_by_name_tuple(layer_name, node_id_str)
-        props = self.view_node_properties(self.core.layer_name_to_code[layer_name],
-                                          self.core.node_id_str_to_int[node_id_str])
+        layer_map = self.core.categorical_mappings['vertex']['layer']['str_to_int']
+        node_map = self.core.categorical_mappings['vertex']['node_id']['str_to_int']
+        props = self.view_node_properties(layer_map[layer_name], node_map[node_id_str])
         if verbose:
             print(f"Properties for ({layer_name}, {node_id_str}):")
             for k, val in props.items():
@@ -170,9 +176,11 @@ class OnionNetPropertyManager:
             print(f"Property '{prop_name}' already exists.")
             return
         label_prop = self.core.graph.new_vertex_property('string')
+        layer_rev = self.core.categorical_mappings['vertex']['layer']['int_to_str']
+        node_rev = self.core.categorical_mappings['vertex']['node_id']['int_to_str']
         for v in self.core.graph.vertices():
-            layer = self.core.layer_code_to_name.get(self.core.graph.vp['layer_hash'][v], "Unknown")
-            nid = self.core.node_id_int_to_str.get(self.core.graph.vp['node_id_hash'][v], "Unknown")
+            layer = layer_rev.get(self.core.graph.vp['layer'][v], "Unknown")
+            nid = node_rev.get(self.core.graph.vp['node_id'][v], "Unknown")
             label_prop[v] = f"{layer}:{nid}"
         self.core.graph.vp[prop_name] = label_prop
         print(f"Vertex property '{prop_name}' created successfully.")
@@ -211,9 +219,9 @@ class OnionNetPropertyManager:
         if new_prop_name is None:
             new_prop_name = f"{encoded_prop_name}_decoded"
 
-        if encoded_prop_type == 'v' and encoded_prop_name in self.core.edge_categorical_mappings:
+        if encoded_prop_type == 'v' and encoded_prop_name in self.core.categorical_mappings['edge']:
             raise ValueError(f"Property '{encoded_prop_name}' is an edge property, cannot decode as vertex.")
-        if encoded_prop_type == 'e' and encoded_prop_name in self.core.vertex_categorical_mappings:
+        if encoded_prop_type == 'e' and encoded_prop_name in self.core.categorical_mappings['vertex']:
             raise ValueError(f"Property '{encoded_prop_name}' is a vertex property, cannot decode as edge.")
 
         if mapping_dict is None:
@@ -222,15 +230,15 @@ class OnionNetPropertyManager:
                 if encoded_prop_name not in self.core.graph.vp:
                     raise KeyError(f"Vertex property '{encoded_prop_name}' does not exist.")
                 # must be categorical
-                if encoded_prop_name not in self.core.vertex_categorical_mappings:
+                if encoded_prop_name not in self.core.categorical_mappings['vertex']:
                     raise ValueError(f"Vertex property '{encoded_prop_name}' is not categorical and cannot be decoded.")
-                mapping_dict = self.core.vertex_categorical_mappings[encoded_prop_name]['int_to_str']
+                mapping_dict = self.core.categorical_mappings['vertex'][encoded_prop_name]['int_to_str']
             else:  # edge
                 if encoded_prop_name not in self.core.graph.ep:
                     raise KeyError(f"Edge property '{encoded_prop_name}' does not exist.")
-                if encoded_prop_name not in self.core.edge_categorical_mappings:
+                if encoded_prop_name not in self.core.categorical_mappings['edge']:
                     raise ValueError(f"Edge property '{encoded_prop_name}' is not categorical and cannot be decoded.")
-                mapping_dict = self.core.edge_categorical_mappings[encoded_prop_name]['int_to_str']
+                mapping_dict = self.core.categorical_mappings['edge'][encoded_prop_name]['int_to_str']
         
         # Retrieve the encoded property based on dimension
         if encoded_prop_type == 'v':
@@ -344,9 +352,9 @@ class OnionNetPropertyManager:
             The integer code for that category, or None if not present.
         """
         if dim == 'v':
-            cmap = self.core.vertex_categorical_mappings.get(prop_name, {}).get('str_to_int', {})
+            cmap = self.core.categorical_mappings['vertex'].get(prop_name, {}).get('str_to_int', {})
         elif dim == 'e':
-            cmap = self.core.edge_categorical_mappings.get(prop_name, {}).get('str_to_int', {})
+            cmap = self.core.categorical_mappings['edge'].get(prop_name, {}).get('str_to_int', {})
         else:
             raise ValueError("dim must be 'v' or 'e'")
         

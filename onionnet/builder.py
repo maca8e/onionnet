@@ -148,10 +148,24 @@ class OnionNetBuilder:
                              df_e_clean[edge_source_id_col].astype(str)))
         tgt_pairs = list(zip(df_e_clean[edge_target_layer_col].astype(str),
                              df_e_clean[edge_target_id_col].astype(str)))
-        src_idx = [self.core.custom_id_to_vertex_index.get(self.core._map_layer(l), 
-                      self.core._map_node_id(i)) for l,i in src_pairs]
-        tgt_idx = [self.core.custom_id_to_vertex_index.get(self.core._map_layer(l), 
-                      self.core._map_node_id(i)) for l,i in tgt_pairs]
+        src_idx = [
+            self.core.custom_id_to_vertex_index.get(
+                (
+                    self.core._map_category('vertex', 'layer', l),
+                    self.core._map_category('vertex', 'node_id', i)
+                )
+            )
+            for l, i in src_pairs
+        ]
+        tgt_idx = [
+            self.core.custom_id_to_vertex_index.get(
+                (
+                    self.core._map_category('vertex', 'layer', l),
+                    self.core._map_category('vertex', 'node_id', i)
+                )
+            )
+            for l, i in tgt_pairs
+        ]
         valid_mask = [(s is not None and t is not None) for s,t in zip(src_idx, tgt_idx)]
         df_e_valid = df_e_clean[valid_mask]
 
@@ -225,7 +239,7 @@ class OnionNetBuilder:
             property_types (dict): Explicit types for properties.
         """
         # check for column name conflicts with internal keys
-        internal = {'layer_hash','node_id_hash','v_int'}
+        internal = {'layer','node_id','v_int'}
         if property_cols:
             collision = set(property_cols) & internal
             if collision:
@@ -260,8 +274,8 @@ class OnionNetBuilder:
         df[id_col]   = df[id_col].astype(str)
         df[layer_col] = df[layer_col].astype(str)
         # map ints
-        df['layer_int']    = df[layer_col].apply(self.core._map_layer)
-        df['node_id_int']  = df[id_col].apply(self.core._map_node_id)
+        df['layer_int']    = df[layer_col].apply(lambda x: self.core._map_category('vertex','layer', x))
+        df['node_id_int']  = df[id_col].apply(lambda x: self.core._map_category('vertex','node_id', x))
         custom_ids = list(zip(df['layer_int'], df['node_id_int']))
         n_new = len(custom_ids)
         start = self.core.graph.num_vertices()
@@ -272,8 +286,8 @@ class OnionNetBuilder:
         self.core.custom_id_to_vertex_index.update(zip(custom_ids, new_idx))
         self.core.vertex_index_to_custom_id.update(zip(new_idx, custom_ids))
         # bulk core props
-        self.core.graph.vp['layer_hash'].a[start:]   = df['layer_int'].values
-        self.core.graph.vp['node_id_hash'].a[start:] = df['node_id_int'].values
+        self.core.graph.vp['layer'].a[start:]   = df['layer_int'].values
+        self.core.graph.vp['node_id'].a[start:] = df['node_id_int'].values
         # additional props
         if property_cols:
             for prop in property_cols:
@@ -285,25 +299,7 @@ class OnionNetBuilder:
                     self.core.graph.vp[prop].a[start:] = vals
                 else:
                     # extend existing mapping instead of restarting it
-                    if prop in self.core.vertex_categorical_mappings:
-                        cmap = self.core.vertex_categorical_mappings[prop]['str_to_int']
-                        inv  = self.core.vertex_categorical_mappings[prop]['int_to_str']
-                        mapped = []
-                        for v in vals:
-                            if v not in cmap:
-                                newcode = max(cmap.values(), default=-1) + 1
-                                cmap[v]   = newcode
-                                inv[newcode] = v
-                            mapped.append(cmap[v])
-                    else:
-                        mapped, mapping = map_categorical_property(prop, vals)
-                        inv = {v:k for k,v in mapping.items()}
-                        self.core.vertex_categorical_mappings[prop] = {
-                            'str_to_int': mapping,
-                            'int_to_str': inv
-                        }
-
-                    # ensure the vp exists and assign
+                    mapped = [self.core._map_category('vertex', prop, v) for v in vals]
                     if prop not in self.core.graph.vp:
                         self.core.graph.vp[prop] = self.core.graph.new_vertex_property('int')
                     self.core.graph.vp[prop].a[start:] = np.array(mapped, dtype=int)
@@ -386,10 +382,10 @@ class OnionNetBuilder:
         df[target_id_col] = df[target_id_col].astype(str)
         df[target_layer_col] = df[target_layer_col].astype(str)
         # map ints
-        df['source_layer_int'] = df[source_layer_col].apply(self.core._map_layer)
-        df['source_id_int']    = df[source_id_col].apply(self.core._map_node_id)
-        df['target_layer_int'] = df[target_layer_col].apply(self.core._map_layer)
-        df['target_id_int']    = df[target_id_col].apply(self.core._map_node_id)
+        df['source_layer_int'] = df[source_layer_col].apply(lambda x: self.core._map_category('vertex','layer', x))
+        df['source_id_int']    = df[source_id_col].apply(lambda x: self.core._map_category('vertex','node_id', x))
+        df['target_layer_int'] = df[target_layer_col].apply(lambda x: self.core._map_category('vertex','layer', x))
+        df['target_id_int']    = df[target_id_col].apply(lambda x: self.core._map_category('vertex','node_id', x))
         source_ids = list(zip(df['source_layer_int'], df['source_id_int']))
         target_ids = list(zip(df['target_layer_int'], df['target_id_int']))
         src_idx = [self.core.custom_id_to_vertex_index.get(t) for t in source_ids]
@@ -419,25 +415,7 @@ class OnionNetBuilder:
                     prop_maps.append(self.core.graph.ep[prop])
                 else:
                     # —— begin categorical extension logic —— #
-                    if prop in self.core.edge_categorical_mappings:
-                        cmap = self.core.edge_categorical_mappings[prop]['str_to_int']
-                        inv  = self.core.edge_categorical_mappings[prop]['int_to_str']
-                        mapped = []
-                        for v in vals:
-                            if v not in cmap:
-                                code = max(cmap.values(), default=-1) + 1
-                                cmap[v]   = code
-                                inv[code] = v
-                            mapped.append(cmap[v])
-                    else:
-                        mapped, mapping = map_categorical_property(prop, vals)
-                        inv = {v: k for k,v in mapping.items()}
-                        self.core.edge_categorical_mappings[prop] = {
-                            'str_to_int': mapping,
-                            'int_to_str': inv
-                        }
-
-                    # make sure the edge‐property exists as an int property
+                    mapped = [self.core._map_category('edge', prop, v) for v in vals]
                     if prop not in self.core.graph.ep:
                         self.core.graph.ep[prop] = self.core.graph.new_edge_property('int')
 
