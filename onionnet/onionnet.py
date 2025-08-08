@@ -214,9 +214,11 @@ class OnionNet:
         """
         if self._node_map is None:
             self._node_map = {}
+            layer_rev = self.core.categorical_mappings['vertex']['layer']['int_to_str']
+            node_rev = self.core.categorical_mappings['vertex']['node_id']['int_to_str']
             for (layer_code, node_id_int), idx in self.core.custom_id_to_vertex_index.items():
-                layer = self.core.layer_code_to_name.get(layer_code, f"Unknown ({layer_code})")
-                node = self.core.node_id_int_to_str.get(node_id_int, f"Unknown ({node_id_int})")
+                layer = layer_rev.get(layer_code, f"Unknown ({layer_code})")
+                node = node_rev.get(node_id_int, f"Unknown ({node_id_int})")
                 self._node_map[(layer, node)] = idx
         return self._node_map
     

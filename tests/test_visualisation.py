@@ -394,19 +394,19 @@ def tmp_tsv(tmp_path):
 def make_simple_graph(v_count=3, directed=False):
     """
     Helper: builds a Graph with v_count vertices and sets up either:
-    - layer_hash & node_id_hash (default), or
-    - v_int only, if you pop off the hashes.
+    - layer & node_id (default), or
+    - v_int only, if you pop off the encoded identifiers.
     """
     g = Graph(directed=directed)
     for _ in range(v_count):
         g.add_vertex()
-    # simulate builder: fill in layer_hash & node_id_hash + v_int
-    g.vp["layer_hash"]   = g.new_vertex_property("int")
-    g.vp["node_id_hash"] = g.new_vertex_property("int")
+    # simulate builder: fill in layer & node_id + v_int
+    g.vp["layer"]   = g.new_vertex_property("int")
+    g.vp["node_id"] = g.new_vertex_property("int")
     g.vp["v_int"]        = g.new_vertex_property("int")
     for i, v in enumerate(g.vertices()):
-        g.vp["layer_hash"][v]   = 0
-        g.vp["node_id_hash"][v] = i
+        g.vp["layer"][v]   = 0
+        g.vp["node_id"][v] = i
         g.vp["v_int"][v]        = i
     return g
 
@@ -432,7 +432,7 @@ def test_inject_callable_and_file_written(tmp_tsv):
 
     # file must exist with matching columns and rows
     df = pd.read_csv(tmp_tsv, sep="\t")
-    assert set(df.columns) == {"layer_hash","node_id_hash","x","y"}
+    assert set(df.columns) == {"layer","node_id","x","y"}
     assert len(df) == 4
 
 def test_inject_array_and_file_written(tmp_tsv):
@@ -473,8 +473,8 @@ def test_missing_rows_in_file_error(tmp_tsv):
     # Write an incomplete file missing one vertex
     g = make_simple_graph(3)
     df = pd.DataFrame({
-        "layer_hash": [0,0],
-        "node_id_hash":[0,1],
+        "layer": [0,0],
+        "node_id":[0,1],
         "x":[0,1],
         "y":[0,1]
     })
@@ -486,8 +486,8 @@ def test_missing_rows_in_file_error(tmp_tsv):
 def test_v_int_only_branch(tmp_tsv):
     # Remove hash props so only v_int remains
     g = make_simple_graph(3)
-    del g.vp["layer_hash"]
-    del g.vp["node_id_hash"]
+    del g.vp["layer"]
+    del g.vp["node_id"]
 
     # Compute → writes v_int key
     pos = load_or_compute_layout(g, tmp_tsv)

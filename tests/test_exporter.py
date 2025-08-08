@@ -92,8 +92,9 @@ def test_export_vertices_to_pandas(builder_and_core, simple_graph):
     builder.add_vertices_from_dataframe(df, "node_id","layer", property_cols=["grp"], drop_na=False)
 
     df_out = export_info(core.graph, mode="v", return_type="pandas")
-    # must include 'v_int', 'layer_hash', 'node_id_hash', plus 'grp'
+    # must include 'v_int', 'layer', 'node_id', plus 'grp'
     assert "v_int" in df_out.columns
+    assert "layer" in df_out.columns and "node_id" in df_out.columns
     assert "grp" in df_out.columns
     # row count matches number of vertices
     assert len(df_out) == core.graph.num_vertices()

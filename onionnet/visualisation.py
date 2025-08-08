@@ -643,17 +643,17 @@ def load_or_compute_layout(g, filename, override=False, inject=None):
     """
     Load or compute a 2D layout for g, keyed by either
     ('layer_decoded','node_id_decoded') if available, else
-    ('layer_hash','node_id_hash').  Round-trips whatever keys you have.
+    ('layer','node_id').  Round-trips whatever keys you have.
     """
     # --- 1) Validate/choose key props ---
     # Preferred human-readable keys:
     use_decoded = ("layer_decoded" in g.vp) and ("node_id_decoded" in g.vp)
     # Fallback keys must always exist:
     if not use_decoded:
-        if "layer_hash" not in g.vp or "node_id_hash" not in g.vp:
-            raise ValueError("Graph must have either decoded props or both 'layer_hash' & 'node_id_hash'.")
+        if "layer" not in g.vp or "node_id" not in g.vp:
+            raise ValueError("Graph must have either decoded props or both 'layer' & 'node_id'.")
     key_cols = (("layer_decoded","node_id_decoded") if use_decoded
-                else ("layer_hash","node_id_hash"))
+                else ("layer","node_id"))
 
     # helper to write out a DataFrame
     def _write_df(pos):
@@ -682,10 +682,10 @@ def load_or_compute_layout(g, filename, override=False, inject=None):
         # determine which key set the file has
         if all(c in df.columns for c in ("layer_decoded","node_id_decoded")):
             file_keys = ("layer_decoded","node_id_decoded")
-        elif all(c in df.columns for c in ("layer_hash","node_id_hash")):
-            file_keys = ("layer_hash","node_id_hash")
+        elif all(c in df.columns for c in ("layer","node_id")):
+            file_keys = ("layer","node_id")
         else:
-            raise ValueError("TSV missing both decoded and hash key columns.")
+            raise ValueError("TSV missing both decoded and encoded key columns.")
 
         # build lookup from file
         lookup = {

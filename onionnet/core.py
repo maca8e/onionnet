@@ -31,12 +31,10 @@ class OnionNetGraph:
         graph (Graph): The underlying graph_tool.Graph object.
         custom_id_to_vertex_index (Dict[Tuple[int, int], int]): Mapping from custom ID tuple (layer, node_id) to vertex index.
         vertex_index_to_custom_id (Dict[int, Tuple[int, int]]): Reverse mapping from vertex index to custom ID tuple.
-        layer_code_to_name (Dict[int, str]): Mapping from layer code to layer name.
-        layer_name_to_code (Dict[str, int]): Mapping from layer name to layer code.
-        node_id_int_to_str (Dict[int, str]): Mapping from integer node id to its string representation.
-        node_id_str_to_int (Dict[str, int]): Mapping from string node id to its integer representation.
-        vertex_categorical_mappings (Dict[str, Dict[str, Any]]): Mappings for vertex categorical properties.
-        edge_categorical_mappings (Dict[str, Dict[str, Any]]): Mappings for edge categorical properties.
+        categorical_mappings (Dict[str, Dict[str, Dict[str, Dict]]]):
+            Unified mappings for all categorical properties.  The top-level
+            keys are ``'vertex'`` and ``'edge'``; each property under these
+            stores a ``str_to_int`` and ``int_to_str`` dictionary.
     """
     def __init__(self, directed: bool = True):
         """
@@ -53,59 +51,64 @@ class OnionNetGraph:
         # Mapping dictionaries for custom IDs
         self.custom_id_to_vertex_index: Dict[Tuple[int, int], int] = {}
         self.vertex_index_to_custom_id: Dict[int, Tuple[int, int]] = {}
-        
-        # Mappings for layer and node IDs
-        self.layer_code_to_name: Dict[int, str] = {}
-        self.layer_name_to_code: Dict[str, int] = {}
-        self.node_id_int_to_str: Dict[int, str] = {}
-        self.node_id_str_to_int: Dict[str, int] = {}
-        
-        # Mapping for categorical properties
-        self.vertex_categorical_mappings: Dict[str, Dict[str, Any]] = {}
-        self.edge_categorical_mappings: Dict[str, Dict[str, Any]] = {}
-        
+
+        # Unified mapping for all categorical properties
+        # ``kind`` is either ``'vertex'`` or ``'edge'`` and ``prop`` is the
+        # property name.  Each mapping holds both ``str_to_int`` and
+        # ``int_to_str`` dictionaries for round-trip conversion.
+        self.categorical_mappings: Dict[str, Dict[str, Dict[str, Dict]]] = {
+            'vertex': {},
+            'edge': {},
+        }
+
         # Initialize core vertex properties for layer and node identifiers
-        self.graph.vp['layer_hash'] = self.graph.new_vertex_property('int64_t')
-        self.graph.vp['node_id_hash'] = self.graph.new_vertex_property('int64_t')
+        # These are now stored under the more concise names ``layer`` and
+        # ``node_id`` to align with the unified categorical mapping structure.
+        self.graph.vp['layer'] = self.graph.new_vertex_property('int64_t')
+        self.graph.vp['node_id'] = self.graph.new_vertex_property('int64_t')
     
+    def _map_category(self, kind: str, prop: str, value: str) -> int:
+        """Map a categorical value to an integer code.
+
+        Parameters
+        ----------
+        kind : str
+            Either ``'vertex'`` or ``'edge'`` depending on the dimension of the
+            property.
+        prop : str
+            The property name to map under.
+        value : str
+            The string value to be encoded.
+
+        Returns
+        -------
+        int
+            The integer code associated with ``value`` for the given property.
+        """
+        mapping = self.categorical_mappings[kind].setdefault(
+            prop, {'str_to_int': {}, 'int_to_str': {}}
+        )
+        s2i = mapping['str_to_int']
+        i2s = mapping['int_to_str']
+        if value in s2i:
+            return s2i[value]
+        code = len(s2i)
+        s2i[value] = code
+        i2s[code] = value
+        return code
+
     def _map_layer(self, layer_name: str) -> int:
+        """Compatibility wrapper for mapping layer names.
+
+        Delegates to :meth:`_map_category` using the ``'vertex'`` kind and the
+        property name ``'layer'``.
         """
-        Map a layer name to a unique integer code.
-        
-        If the layer name already exists, its corresponding code is returned. Otherwise, a new code is assigned
-        and the mappings are updated.
-        
-        Parameters:
-            layer_name (str): The name of the layer.
-        
-        Returns:
-            int: The integer code corresponding to the layer.
-        """
-        if layer_name in self.layer_name_to_code:
-            return self.layer_name_to_code[layer_name]
-        else:
-            code = len(self.layer_name_to_code)
-            self.layer_name_to_code[layer_name] = code
-            self.layer_code_to_name[code] = layer_name
-            return code
-    
+        return self._map_category('vertex', 'layer', layer_name)
+
     def _map_node_id(self, node_id_str: str) -> int:
+        """Compatibility wrapper for mapping node identifiers.
+
+        Delegates to :meth:`_map_category` using the ``'vertex'`` kind and the
+        property name ``'node_id'``.
         """
-        Map a node identifier string to a unique integer code.
-        
-        If the node identifier already exists, its corresponding code is returned. Otherwise, a new code is assigned
-        and the mappings are updated.
-        
-        Parameters:
-            node_id_str (str): The node identifier as a string.
-        
-        Returns:
-            int: The integer code corresponding to the node identifier.
-        """
-        if node_id_str in self.node_id_str_to_int:
-            return self.node_id_str_to_int[node_id_str]
-        else:
-            code = len(self.node_id_str_to_int)
-            self.node_id_str_to_int[node_id_str] = code
-            self.node_id_int_to_str[code] = node_id_str
-            return code
+        return self._map_category('vertex', 'node_id', node_id_str)

@@ -292,8 +292,9 @@ def test_create_bipartite_gv(builder_and_core):
     b.add_vertices_from_dataframe(df, "node_id","layer", property_cols=None, drop_na=False)
     # encode 'layer' as string vp
     lbl = core.graph.new_vertex_property("string")
+    layer_rev = core.categorical_mappings['vertex']['layer']['int_to_str']
     for v in core.graph.vertices():
-        lbl[v] = core.layer_code_to_name[ core.graph.vp['layer_hash'][v] ]
+        lbl[v] = layer_rev[ core.graph.vp['layer'][v] ]
     core.graph.vp["layer_decoded"] = lbl
 
     # edges crossing and within layers
@@ -712,8 +713,9 @@ def test_create_bipartite_prune_isolated(builder_and_core):
     bldr.add_vertices_from_dataframe(df_n,"node_id","layer",drop_na=False)
     # assign layer_decoded
     lbl = core.graph.new_vertex_property("string")
+    layer_rev = core.categorical_mappings['vertex']['layer']['int_to_str']
     for v in core.graph.vertices():
-        lbl[v] = core.layer_code_to_name[ core.graph.vp['layer_hash'][v] ]
+        lbl[v] = layer_rev[ core.graph.vp['layer'][v] ]
     core.graph.vp["layer_decoded"] = lbl
 
     df_e = pd.DataFrame({
